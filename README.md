@@ -1,8 +1,8 @@
 # Andy Router
 
-A small router and runner for coding agents. It reads a task, picks which agent should do it (Codex, Claude or Gemini through `agy`) and how much reasoning it needs, builds the change on its own git branch, has a different model family review it, and merges only when it is safe.
+I use several AI coding agents, and I did not want any of them merging its own work. Andy Router picks an agent for each task, builds on a separate git branch, asks a different model family to review the change, runs the tests, and merges only small work that passes. Anything big or risky stops and waits for me.
 
-**Watch the 2-minute walkthrough:** [docs/walkthrough.mp4](docs/walkthrough.mp4) (720p, with subtitles).
+In 166 real runs it merged 50, stopped 99 for a human, and failed 17. [Full table](docs/BENCHMARK.md) · [2-minute video](docs/walkthrough.mp4)
 
 This is the agent part of my personal assistant system, Andy. I use it every day on my own repos. The version here is a copy of the routing and run code with my private integrations (Notion reporting, vault sync, my labelled task sets) removed.
 
