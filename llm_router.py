@@ -14,7 +14,7 @@ import tempfile
 
 from run_tree import run_with_tree_kill
 
-MODEL = "gemini-3.8-flash-high"
+MODEL = "gemini-4-hydrogen-high"
 EXAMPLES = Path(__file__).with_name("laya") / "eval_tasks.json"
 RULES = """You route tasks for Dawn's assistant system. Answer with exactly two words: TOOL TIER.
 TOOL is one of: codex (edits code, tests, config, git housekeeping), claude (thinking, writing in her voice, planning,

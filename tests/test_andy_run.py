@@ -380,7 +380,7 @@ def test_invalid_claude_review_falls_back_to_agy(harness):
     state, calls, route, notion, spec, execute, report = harness
     state["reviews"] = ["not json", '{"pass": true, "findings": []}']
     assert execute() == 0
-    assert report()["rounds"][0]["reviewer"] == "agy/gemini-3.8-flash-high"
+    assert report()["rounds"][0]["reviewer"] == "agy/gemini-4-hydrogen-high"
 
 
 @pytest.mark.parametrize("failure", ["check", "high", "false"])
@@ -733,7 +733,7 @@ def test_agy_ignores_effort_but_reviewer_receives_it(harness, capsys):
     assert "--effort" not in agents[0] and "-c" not in agents[0]
     assert 'model_reasoning_effort="high"' in agents[1]
     assert report()["route"]["effort"] is None
-    assert "Route: agy @ mid (gemini-3.8-flash-high)" in capsys.readouterr().out
+    assert "Route: agy @ mid (gemini-4-hydrogen-high)" in capsys.readouterr().out
 
 
 def test_max_maps_to_xhigh_for_codex(harness, capsys):
@@ -820,7 +820,7 @@ def test_save_claude_switch_puts_claude_reviewers_last(tmp_path, monkeypatch):
     (tmp_path / ".andy_sync").mkdir()
     (tmp_path / ".andy_sync" / "save_claude").touch()
     assert andy_run.reviewers_for(route) == [
-        (Tool.AGY, "gemini-3.8-flash-high"),
+        (Tool.AGY, "gemini-4-hydrogen-high"),
         (Tool.CODEX, "gpt-6-sol"),
         (Tool.CLAUDE, "sonnet"),
     ]
@@ -937,10 +937,10 @@ def test_claude_builder_preapproves_edits_but_reviewer_does_not():
 
 def test_agy_gets_prompt_as_argument_and_refuses_to_truncate():
     which = lambda name: f"C:/bin/{name}.exe"
-    command = andy_run.agent_command(Tool.AGY, "gemini-3.8-flash-high", Path("wt"), which=which, prompt="review me")
-    assert command[1:] == ["--model", "gemini-3.8-flash-high", "-p", "review me"]
+    command = andy_run.agent_command(Tool.AGY, "gemini-4-hydrogen-high", Path("wt"), which=which, prompt="review me")
+    assert command[1:] == ["--model", "gemini-4-hydrogen-high", "-p", "review me"]
     with pytest.raises(ValueError, match="too long"):
-        andy_run.agent_command(Tool.AGY, "gemini-3.8-flash-high", Path("wt"), which=which, prompt="x" * 30000)
+        andy_run.agent_command(Tool.AGY, "gemini-4-hydrogen-high", Path("wt"), which=which, prompt="x" * 30000)
     assert andy_run.stdin_for(Tool.AGY, "prompt") is None
     assert andy_run.stdin_for(Tool.CODEX, "prompt") == "prompt"
 
@@ -949,7 +949,7 @@ def test_logged_out_claude_reviewer_falls_back_to_agy(harness):
     state, calls, route, notion, spec, execute, report = harness
     state["reviewer_down"] = {"claude"}
     assert execute() == 0
-    assert report()["rounds"][0]["reviewer"] == "agy/gemini-3.8-flash-high"
+    assert report()["rounds"][0]["reviewer"] == "agy/gemini-4-hydrogen-high"
 
 
 def test_no_reviewer_available_stops_for_dawn_after_one_round(harness):

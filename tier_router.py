@@ -182,9 +182,9 @@ _MODEL_LADDERS: dict[Tool, dict[Tier, str]] = {
         # Dawn's call (2026-10-04): AGY always runs at high reasoning, since the
         # Gemini budget is separate and otherwise goes unused. 3.1 Pro is gone from
         # `agy models` (checked 2026-10-13), so Flash (High) takes every rung.
-        Tier.LOW: "gemini-3.8-flash-high",
-        Tier.MID: "gemini-3.8-flash-high",
-        Tier.HIGH: "gemini-3.8-flash-high",
+        Tier.LOW: "gemini-4-hydrogen-high",
+        Tier.MID: "gemini-4-hydrogen-high",
+        Tier.HIGH: "gemini-4-hydrogen-high",
     },
     Tool.CODEX: {
         # GPT-6 generation (Dawn, 2026-10-04). Her Codex model list has Astra,

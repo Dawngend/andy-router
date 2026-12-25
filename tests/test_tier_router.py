@@ -89,9 +89,9 @@ def test_capability_selects_tool_before_complexity_selects_model() -> None:
 
 
 def test_model_selection_escalates_only_with_complexity_tier() -> None:
-    assert select_model(Tool.AGY, Tier.LOW).model == "gemini-3.8-flash-high"
-    assert select_model(Tool.AGY, Tier.MID).model == "gemini-3.8-flash-high"
-    assert select_model(Tool.AGY, Tier.HIGH).model == "gemini-3.8-flash-high"
+    assert select_model(Tool.AGY, Tier.LOW).model == "gemini-4-hydrogen-high"
+    assert select_model(Tool.AGY, Tier.MID).model == "gemini-4-hydrogen-high"
+    assert select_model(Tool.AGY, Tier.HIGH).model == "gemini-4-hydrogen-high"
     assert select_model(Tool.CODEX, Tier.LOW).model == "gpt-6-luna"
     assert select_model(Tool.CODEX, Tier.MID).model == "gpt-6-sol"
     assert select_model(Tool.CODEX, Tier.HIGH).model == "gpt-6-astra"

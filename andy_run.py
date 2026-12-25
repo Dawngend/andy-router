@@ -201,7 +201,7 @@ def saved_family(mode):
 
 def reviewers_for(route, *, plan_check=False):
     # With save-Claude on, a separate read-only Codex run follows AGY for Codex builds.
-    agy = (Tool.AGY, "gemini-3.8-flash-high")
+    agy = (Tool.AGY, "gemini-4-hydrogen-high")
     claude_model = "opus" if route.tier is Tier.HIGH else "sonnet"
     if route.tool is Tool.CODEX:
         reviewers = [(Tool.CLAUDE, claude_model), agy]
