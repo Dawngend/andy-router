@@ -325,29 +325,31 @@ def diagnose_stuck(route, worktree, spec, diff, previous, current, runner, which
 
 
 def strip_fences(text):
-    # Claude often wraps a JSON-only answer in ```json fences.
-    match = re.search(r"```(?:json)?\s*(.*?)```", text or "", re.S)
-    return match.group(1) if match else (text or "")
+    stripped = (text or "").strip()
+    # Only unwrap one complete Markdown fence; mixed prose or extra blocks must stay invalid JSON.
+    match = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*)\r?\n[ \t]*```", stripped, re.S | re.I)
+    if match and not re.search(r"(?m)^[ \t]*```", match.group(1)):
+        return match.group(1)
+    return stripped
 
 
 def parse_review(result):
+    if result.returncode:
+        return None
     try:
         review = json.loads(strip_fences(result.stdout))
-        if not isinstance(review, dict) or type(review.get("pass")) is not bool:
-            raise ValueError("Expected a boolean pass")
-        findings = review.get("findings")
-        if not isinstance(findings, list) or any(
-            not isinstance(item, dict) or item.get("severity") not in {"high", "low"}
-            or not isinstance(item.get("text"), str) or not isinstance(item.get("fix"), str)
-            for item in findings
-        ):
-            raise ValueError("Invalid findings")
-        if result.returncode:
-            raise ValueError(f"Reviewer exited {result.returncode}: {result.stderr or ''}")
-        return review
-    except (ValueError, TypeError) as exc:
-        return {"pass": False, "findings": [{"severity": "high", "text": f"Invalid review: {exc}",
-                                            "fix": "Return the required JSON review."}]}
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(review, dict) or type(review.get("pass")) is not bool:
+        return None
+    findings = review.get("findings")
+    if not isinstance(findings, list) or any(
+        not isinstance(item, dict) or item.get("severity") not in {"high", "low"}
+        or not isinstance(item.get("text"), str) or not isinstance(item.get("fix"), str)
+        for item in findings
+    ):
+        return None
+    return review
 
 
 def review_prompt(text, diff, check):
@@ -375,7 +377,7 @@ def run_review(route, worktree, prompt, runner, which, effort=None, *, plan_chec
             continue
         review = parse_review(result)
         # Only a valid JSON review counts; junk output falls through to the next reviewer.
-        if not review["findings"] or not review["findings"][0]["text"].startswith("Invalid review"):
+        if review is not None:
             return f"{tool.value}/{used_model}", review
         failures.append(f"{tool.value}/{used_model}: exit {result.returncode}: "
                         f"{((result.stdout or '') + (result.stderr or '')).strip()[:200]}")

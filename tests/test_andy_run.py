@@ -1095,6 +1095,64 @@ def test_fenced_json_review_is_parsed():
     assert review == {"pass": True, "findings": []}
 
 
+@pytest.mark.parametrize("output", [
+    'Here is an example:\n```json\n{"pass": true, "findings": []}\n```',
+    '```json\n{"pass": true, "findings": []}\n```\nActually this fails.',
+    '```json\n{"pass": true, "findings": []}',
+    '{"pass": true, "findings": []}\n{"pass": false, "findings": []}',
+    '```json\n{"pass": true, "findings": []}\n{"pass": false, "findings": []}\n```',
+    '```json\n{"pass": true, "findings": []}\n```\n\n```json\n{"pass": false, "findings": []}\n```',
+])
+def test_parse_review_rejects_mixed_or_multiple_outputs(output):
+    assert andy_run.parse_review(subprocess.CompletedProcess([], 0, output, "")) is None
+
+
+def test_valid_rejection_starting_with_invalid_review_is_not_skipped(harness):
+    state, calls, route, notion, spec, execute, report = harness
+    state["reviews"] = [
+        json.dumps({"pass": False, "findings": [
+            {"severity": "high", "text": "Invalid reviewer output accepted", "fix": "Reject ambiguous review output"},
+        ]}),
+        '{"pass": true, "findings": []}',
+    ]
+    assert execute() == 0
+    saved = report()
+    assert len(saved["rounds"]) == 2
+    assert saved["rounds"][0]["pass"] is False
+    assert saved["rounds"][0]["reviewer"] == "claude/sonnet"
+    assert saved["rounds"][0]["review"]["findings"][0]["text"] == "Invalid reviewer output accepted"
+    prompts = [kw["input"] for cmd, kw in calls if isinstance(cmd, list) and cmd[0].endswith("codex.cmd")]
+    assert len(prompts) == 2
+    assert "Invalid reviewer output accepted" in prompts[1]
+
+
+def test_multiple_fenced_reviews_from_both_reviewers_stop_without_merge(harness):
+    state, calls, route, notion, spec, execute, report = harness
+    ambiguous = (
+        '```json\n{"pass": true, "findings": []}\n```\n\n'
+        '```json\n{"pass": false, "findings": [{"severity": "high", "text": "bug", "fix": "fix"}]}\n```'
+    )
+    state["reviews"] = [ambiguous, ambiguous]
+    assert execute() == 3
+    saved = report()
+    assert saved["outcome"] == "stopped-for-dawn"
+    assert "No reviewer available" in saved["reasons"][0]
+    assert len(saved["rounds"]) == 1
+    assert len([c for c, _ in calls if isinstance(c, list) and Path(c[0]).stem == "codex"]) == 1
+    assert not git_calls(calls, "merge") and not git_calls(calls, "push")
+
+
+def test_single_fenced_approval_passes(harness):
+    state, calls, route, notion, spec, execute, report = harness
+    state["reviews"] = ['```json\n{"pass": true, "findings": []}\n```']
+    assert execute() == 0
+    saved = report()
+    assert saved["outcome"] == "merged"
+    assert len(saved["rounds"]) == 1
+    assert saved["rounds"][0]["pass"] is True
+    assert git_calls(calls, "merge")
+
+
 def test_claude_builder_preapproves_edits_but_reviewer_does_not():
     which = lambda name: f"C:/bin/{name}.cmd"
     builder = andy_run.agent_command(Tool.CLAUDE, "sonnet", Path("wt"), which=which)
