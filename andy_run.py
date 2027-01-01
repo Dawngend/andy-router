@@ -510,6 +510,12 @@ def merge_result(header, commit, report, runner):
         report["reasons"] = [f"Pull failed before merge: {pulled.stderr or pulled.stdout}"]
         return "stopped-for-dawn"
     report["main_before"] = git(["rev-parse", "HEAD"], repo, runner).stdout.strip()
+    fetched_main = git(["rev-parse", "FETCH_HEAD"], repo, runner).stdout.strip()
+    if report["main_before"] != fetched_main:
+        report["reasons"] = [
+            f"Local main contains unpublished changes ({report['main_before']} != {fetched_main}); main was not merged or pushed"
+        ]
+        return "stopped-for-dawn"
     merged = git(["merge", "--no-edit", commit], repo, runner, required=False)
     if merged.returncode:
         report["reasons"] = [f"Merge failed or has conflicts: {merged.stderr or merged.stdout}"]

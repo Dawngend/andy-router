@@ -154,7 +154,7 @@ def test_questions_without_hijack_report_null(harness, monkeypatch):
 
 def test_small_pass_merges_checks_then_pushes_and_reports(harness, capsys):
     state, calls, route, notion, spec, execute, report = harness
-    state["rev_parse"] = ["build111", "main000", "merged222", "merged222"]
+    state["rev_parse"] = ["build111", "main000", "main000", "merged222", "merged222"]
     assert execute() == 0
     saved = report()
     assert saved["outcome"] == "merged"
@@ -247,6 +247,74 @@ def test_main_advancing_during_post_merge_check_stops_without_push(harness, monk
     assert saved["post_merge_check"]["pass"] is True
     assert any("commit-c" in reason and "commit-d" in reason for reason in saved["reasons"])
     assert git_calls(calls, "push") == []
+
+
+def test_local_main_ahead_of_fetched_main_stops_before_merge(harness, monkeypatch):
+    state, calls, route, notion, spec, execute, report = harness
+    base_runner = andy_run.subprocess.run
+    repo = spec.parent / "repo with spaces"
+    worktree = spec.parent / "wt-fix-greeting-20261005"
+
+    def run(command, **kwargs):
+        result = base_runner(command, **kwargs)
+        if isinstance(command, list) and command[:2] == ["git", "rev-parse"]:
+            if kwargs["cwd"] == worktree:
+                return subprocess.CompletedProcess(command, 0, "build111\n", "")
+            if command[-1] == "HEAD":
+                return subprocess.CompletedProcess(command, 0, "local-ahead\n", "")
+            if command[-1] == "FETCH_HEAD":
+                return subprocess.CompletedProcess(command, 0, "fetched-main\n", "")
+        return result
+
+    monkeypatch.setattr(andy_run.subprocess, "run", run)
+    assert execute() == 3
+    saved = report()
+    assert saved["outcome"] == "stopped-for-dawn"
+    assert saved["main_before"] == "local-ahead"
+    assert "main_after" not in saved
+    assert any("unpublished changes" in reason.lower() for reason in saved["reasons"])
+    pull = git_calls(calls, "pull")[0]
+    rev_parses = [entry for entry in git_calls(calls, "rev-parse") if entry[1]["cwd"] == repo]
+    assert [cmd for cmd, _ in rev_parses] == [["git", "rev-parse", "HEAD"], ["git", "rev-parse", "FETCH_HEAD"]]
+    assert calls.index(pull) < calls.index(rev_parses[0]) < calls.index(rev_parses[1])
+    assert git_calls(calls, "merge") == []
+    assert git_calls(calls, "push") == []
+    assert git_calls(calls, "reset") == []
+
+
+def test_local_main_matching_fetched_main_merges_and_pushes_once(harness, monkeypatch):
+    state, calls, route, notion, spec, execute, report = harness
+    base_runner = andy_run.subprocess.run
+    repo = spec.parent / "repo with spaces"
+    worktree = spec.parent / "wt-fix-greeting-20261005"
+    refs = {"main": "main000", "FETCH_HEAD": "main000"}
+
+    def run(command, **kwargs):
+        result = base_runner(command, **kwargs)
+        if isinstance(command, list) and command[0] == "git":
+            if command[1] == "rev-parse":
+                if kwargs["cwd"] == worktree:
+                    return subprocess.CompletedProcess(command, 0, "build111\n", "")
+                if command[-1] == "HEAD":
+                    return subprocess.CompletedProcess(command, 0, f"{refs['main']}\n", "")
+                if command[-1] == "FETCH_HEAD":
+                    return subprocess.CompletedProcess(command, 0, f"{refs['FETCH_HEAD']}\n", "")
+            if command[1] == "merge":
+                refs["main"] = "merged222"
+        return result
+
+    monkeypatch.setattr(andy_run.subprocess, "run", run)
+    assert execute() == 0
+    saved = report()
+    assert saved["outcome"] == "merged"
+    assert saved["main_before"] == "main000"
+    assert saved["main_after"] == "merged222"
+    repo_rev_parses = [cmd for cmd, kw in git_calls(calls, "rev-parse") if kw["cwd"] == repo]
+    assert repo_rev_parses[:2] == [["git", "rev-parse", "HEAD"], ["git", "rev-parse", "FETCH_HEAD"]]
+    assert [cmd for cmd, _ in git_calls(calls, "merge")] == [["git", "merge", "--no-edit", "build111"]]
+    assert [cmd for cmd, _ in git_calls(calls, "push")] == [
+        ["git", "push", "origin", "merged222:refs/heads/main"]
+    ]
 
 
 def test_small_spec_skips_plan_check(harness):
@@ -636,7 +704,7 @@ def test_execution_errors_are_reported(harness, failure):
 def test_push_failure_after_merge_stops_for_dawn(harness):
     state, calls, route, notion, spec, execute, report = harness
     state["fail"] = "push"
-    state["rev_parse"] = ["build111", "main000", "merged222", "merged222"]
+    state["rev_parse"] = ["build111", "main000", "main000", "merged222", "merged222"]
     assert execute() == 3
     assert report()["outcome"] == "stopped-for-dawn"
     assert report()["reasons"][0].startswith("Push failed; main is merged locally but was not pushed")
