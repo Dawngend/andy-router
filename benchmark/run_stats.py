@@ -116,9 +116,13 @@ def _reviewer_stats(reports):
         for round_ in _rounds(report):
             if not isinstance(round_, dict):
                 continue
-            family = _family(round_.get("reviewer"))
+            reviewer = round_.get("reviewer")
+            if not isinstance(reviewer, str):
+                continue
+            family = _family(reviewer)
             reviewed[family] += 1
-            if round_.get("pass"):
+            review = round_.get("review")
+            if isinstance(review, dict) and review.get("pass") is True:
                 passed[family] += 1
     return [(family, reviewed.get(family, 0), passed.get(family, 0)) for family in FAMILIES]
 
@@ -187,7 +191,7 @@ def _render(reports, generated):
         "",
         "## Reviews Per Reviewer Family",
         "",
-        _table(("Reviewer", "Rounds reviewed", "Rounds passed"), _reviewer_stats(reports)),
+        _table(("Reviewer", "Rounds reviewed", "Reviewer said pass"), _reviewer_stats(reports)),
         "",
         "## Stop Reasons",
         "",

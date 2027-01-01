@@ -9,7 +9,13 @@ TEST_REPORTS = [
         "repo": "C:\\private\\path",
         "branch": "run/test-data-one",
         "route": {"tool": "codex"},
-        "rounds": [{"reviewer": "claude/sonnet", "pass": True}],
+        "rounds": [
+            {
+                "reviewer": "claude/sonnet",
+                "pass": True,
+                "review": {"pass": True, "findings": []},
+            }
+        ],
         "outcome": "merged",
         "reasons": [],
     },
@@ -17,8 +23,16 @@ TEST_REPORTS = [
         "title": "Test data: merged codex two rounds",
         "route": {"tool": "codex"},
         "rounds": [
-            {"reviewer": "claude/sonnet", "pass": True},
-            {"reviewer": "codex/gpt-6-sol", "pass": True},
+            {
+                "reviewer": "claude/sonnet",
+                "pass": True,
+                "review": {"pass": True, "findings": []},
+            },
+            {
+                "reviewer": "codex/gpt-6-sol",
+                "pass": True,
+                "review": {"pass": True, "findings": []},
+            },
         ],
         "outcome": "merged",
         "reasons": [],
@@ -26,7 +40,13 @@ TEST_REPORTS = [
     {
         "title": "Test data: stopped claude",
         "route": {"tool": "claude"},
-        "rounds": [{"reviewer": "agy/gemini-3.1-pro-high", "pass": False}],
+        "rounds": [
+            {
+                "reviewer": "agy/gemini-3.1-pro-high",
+                "pass": False,
+                "review": {"pass": False, "findings": []},
+            }
+        ],
         "outcome": "stopped-for-dawn",
         "reasons": [
             "tier is high",
@@ -38,9 +58,21 @@ TEST_REPORTS = [
         "title": "Test data: stopped agy",
         "route": {"tool": "agy"},
         "rounds": [
-            {"reviewer": "gateway/gemini-4-argon", "pass": False},
-            {"reviewer": "claude/sonnet", "pass": True},
-            {"reviewer": "opencode", "pass": True},
+            {
+                "reviewer": "gateway/gemini-4-argon",
+                "pass": False,
+                "review": {"pass": False, "findings": []},
+            },
+            {
+                "reviewer": "claude/sonnet",
+                "pass": True,
+                "review": {"pass": True, "findings": []},
+            },
+            {
+                "reviewer": "opencode",
+                "pass": True,
+                "review": {"pass": True, "findings": []},
+            },
         ],
         "outcome": "stopped-for-dawn",
         "reasons": [
@@ -61,9 +93,21 @@ TEST_REPORTS = [
         "title": "Test data: stopped unknown tool",
         "route": {"tool": "mystery"},
         "rounds": [
-            {"reviewer": "someone/other", "pass": True},
-            {"reviewer": "someone/other", "pass": True},
-            {"reviewer": "someone/other", "pass": False},
+            {
+                "reviewer": "someone/other",
+                "pass": True,
+                "review": {"pass": True, "findings": []},
+            },
+            {
+                "reviewer": "someone/other",
+                "pass": True,
+                "review": {"pass": True, "findings": []},
+            },
+            {
+                "reviewer": "someone/other",
+                "pass": False,
+                "review": {"pass": False, "findings": []},
+            },
         ],
         "outcome": "stopped-for-dawn",
         "reasons": [
@@ -155,3 +199,52 @@ def test_summarize_does_not_leak_task_text_or_paths(tmp_path):
     assert "secret task title" not in text
     assert "private-branch" not in text
     assert "Test data reason" not in text
+
+
+def test_reviewer_table_uses_review_verdict_and_skips_missing_reviewer(tmp_path):
+    reports_dir = tmp_path / "runs"
+    reports_dir.mkdir()
+    reports = [
+        {
+            "route": {"tool": "claude"},
+            "rounds": [
+                {
+                    "reviewer": "codex/gpt-6-sol",
+                    "pass": False,
+                    "review": {"pass": True, "findings": []},
+                }
+            ],
+            "outcome": "stopped-for-dawn",
+            "reasons": [],
+        },
+        {
+            "route": {"tool": "claude"},
+            "rounds": [{"reviewer": None, "pass": False, "review": None}],
+            "outcome": "stopped-for-dawn",
+            "reasons": [],
+        },
+        {
+            "route": {"tool": "codex"},
+            "rounds": [
+                {
+                    "reviewer": "claude/sonnet",
+                    "pass": False,
+                    "review": {"pass": False, "findings": []},
+                }
+            ],
+            "outcome": "stopped-for-dawn",
+            "reasons": [],
+        },
+    ]
+    for index, report in enumerate(reports):
+        _write_report(reports_dir / f"report-{index}.json", report)
+
+    output = tmp_path / "BENCHMARK.md"
+    run_stats.summarize(reports_dir, output)
+
+    text = output.read_text(encoding="utf-8")
+    section = text.split("## Reviews Per Reviewer Family", 1)[1].split("## Stop Reasons", 1)[0]
+    assert "Reviewer said pass" in section
+    assert "| codex | 1 | 1 |" in section
+    assert "| claude | 1 | 0 |" in section
+    assert "| other | 0 | 0 |" in section
