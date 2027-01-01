@@ -36,14 +36,14 @@ Average rounds for merged runs: 1.20
 
 ## Reviews Per Reviewer Family
 
-| Reviewer | Rounds reviewed | Rounds passed |
+| Reviewer | Rounds reviewed | Reviewer said pass |
 | --- | --- | --- |
 | codex | 31 | 1 |
-| claude | 67 | 46 |
-| agy | 26 | 21 |
+| claude | 67 | 57 |
+| agy | 26 | 22 |
 | opencode | 0 | 0 |
 | gateway | 41 | 29 |
-| other | 16 | 0 |
+| other | 0 | 0 |
 
 ## Stop Reasons
 
