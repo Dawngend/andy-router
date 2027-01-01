@@ -1,5 +1,7 @@
 # Andy Router
 
+[![tests](https://github.com/Dawngend/andy-router/actions/workflows/tests.yml/badge.svg)](https://github.com/Dawngend/andy-router/actions/workflows/tests.yml)
+
 I use several AI coding agents, and I did not want any of them merging its own work. Andy Router picks an agent for each task, builds on a separate git branch, asks a different model family to review the change, runs the tests, and merges only small work that passes. Anything big or risky stops and waits for me.
 
 In 166 real runs it merged 50, stopped 99 for a human, and failed 17. [Full table](docs/BENCHMARK.md) · [2-minute video](docs/walkthrough.mp4)
