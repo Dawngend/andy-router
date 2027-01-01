@@ -27,7 +27,8 @@ def harness(tmp_path, monkeypatch):
     spec = tmp_path / "task.md"
     spec.write_text(f"---\ntitle: Fix greeting\nrepo: {repo}\ncheck: python -m pytest\n---\nFix greeting.\n", encoding="utf-8")
     state = {"diff": "+hello", "changed_files": [], "reviews": [], "checks": [], "check_outputs": [],
-             "branch_exists": False, "fail": None, "staged": 1, "dirty": "", "capacity": {}}
+             "branch_exists": False, "fail": None, "staged": 1, "dirty": "", "capacity": {},
+             "rev_parse": []}
     calls = []
 
     def run(command, **kwargs):
@@ -48,7 +49,7 @@ def harness(tmp_path, monkeypatch):
             elif command[1] == "diff":
                 output = state["diff"]
             elif command[1] == "rev-parse":
-                output = "abc123\n"
+                output = (state["rev_parse"].pop(0) if state["rev_parse"] else "abc123") + "\n"
             elif command[1] == "status":
                 output = state["dirty"]
             if command[1] == state["fail"]:
@@ -153,29 +154,99 @@ def test_questions_without_hijack_report_null(harness, monkeypatch):
 
 def test_small_pass_merges_checks_then_pushes_and_reports(harness, capsys):
     state, calls, route, notion, spec, execute, report = harness
+    state["rev_parse"] = ["build111", "main000", "merged222", "merged222"]
     assert execute() == 0
     saved = report()
     assert saved["outcome"] == "merged"
     assert saved["route"]["reasons"]
-    assert saved["rounds"][0]["commit"] == "abc123"
-    assert saved["main_before"] == saved["main_after"] == "abc123"
+    assert saved["rounds"][0]["commit"] == "build111"
+    assert saved["main_before"] == "main000"
+    assert saved["main_after"] == "merged222"
     assert saved["rounds"][0]["check"]["tail"].splitlines() == [str(i) for i in range(5, 25)]
     assert git_calls(calls, "worktree")[0][0] == [
         "git", "worktree", "add", "-b", "run/fix-greeting-20261005",
         str(spec.parent / "wt-fix-greeting-20261005"), "main"]
     assert git_calls(calls, "add")[0][0] == ["git", "add", "-A"]
     assert git_calls(calls, "add")[0][1]["cwd"] == spec.parent / "wt-fix-greeting-20261005"
-    assert git_calls(calls, "merge")[0][0] == ["git", "merge", "--no-edit", "run/fix-greeting-20261005"]
+    assert git_calls(calls, "diff")[-1][0] == ["git", "diff", "main...build111"]
+    assert git_calls(calls, "merge")[0][0] == ["git", "merge", "--no-edit", "build111"]
     pull = git_calls(calls, "pull")[0]
     assert pull[0] == ["git", "pull", "--rebase", "--autostash", "origin", "main"]
     assert calls.index(git_calls(calls, "checkout")[0]) < calls.index(pull)
     assert calls.index(pull) < calls.index(git_calls(calls, "merge")[0])
-    assert calls[-1][0] == ["git", "push", "origin", "main"]
+    assert calls[-1][0] == ["git", "push", "origin", "merged222:refs/heads/main"]
     assert sum(isinstance(command, str) for command, _ in calls) == 2
     assert notion.call_count == 1
     route.assert_called_once_with(spec.read_text(), use_laya=True)
     out = capsys.readouterr().out
     assert "Route: codex @ mid (gpt-6-sol)" in out and "Reason:" in out
+
+
+def test_branch_advancing_after_review_merges_only_reviewed_commit(harness, monkeypatch):
+    state, calls, route, notion, spec, execute, report = harness
+    spec.write_text(spec.read_text().replace("check:", "scope: omni-router/\ncheck:"))
+    state["changed_files"] = ["omni-router/andy_run.py\n"]
+    base_runner = andy_run.subprocess.run
+    worktree = spec.parent / "wt-fix-greeting-20261005"
+    refs = {"run/fix-greeting-20261005": "commit-a", "main": "main-before"}
+    merged_commits = []
+
+    def run(command, **kwargs):
+        result = base_runner(command, **kwargs)
+        if isinstance(command, list) and command[0] == "git":
+            if command[1] == "rev-parse":
+                head = refs["run/fix-greeting-20261005"] if kwargs["cwd"] == worktree else refs["main"]
+                return subprocess.CompletedProcess(command, 0, f"{head}\n", "")
+            if command[1] == "merge":
+                resolved = refs.get(command[-1], command[-1])
+                merged_commits.append(resolved)
+                refs["main"] = f"merged-{resolved}"
+        elif isinstance(command, list) and "Answer with JSON only" in (kwargs.get("input") or "") + " ".join(command):
+            refs["run/fix-greeting-20261005"] = "commit-b"
+        return result
+
+    monkeypatch.setattr(andy_run.subprocess, "run", run)
+    assert execute() == 0
+    saved = report()
+    assert saved["outcome"] == "merged"
+    assert saved["rounds"][0]["commit"] == "commit-a"
+    assert saved["main_after"] == "merged-commit-a"
+    assert [cmd for cmd, _ in git_calls(calls, "diff") if "--cached" not in cmd] == [
+        ["git", "diff", "main...commit-a"],
+        ["git", "diff", "--name-only", "main...commit-a"],
+    ]
+    assert git_calls(calls, "merge")[0][0] == ["git", "merge", "--no-edit", "commit-a"]
+    assert merged_commits == ["commit-a"]
+    assert git_calls(calls, "push")[0][0] == ["git", "push", "origin", "merged-commit-a:refs/heads/main"]
+
+
+def test_main_advancing_during_post_merge_check_stops_without_push(harness, monkeypatch):
+    state, calls, route, notion, spec, execute, report = harness
+    base_runner = andy_run.subprocess.run
+    repo = spec.parent / "repo with spaces"
+    worktree = spec.parent / "wt-fix-greeting-20261005"
+    refs = {"run/fix-greeting-20261005": "commit-a", "main": "main-before"}
+
+    def run(command, **kwargs):
+        result = base_runner(command, **kwargs)
+        if isinstance(command, str) and kwargs["cwd"] == repo:
+            refs["main"] = "commit-d"
+        elif isinstance(command, list) and command[0] == "git":
+            if command[1] == "rev-parse":
+                head = refs["run/fix-greeting-20261005"] if kwargs["cwd"] == worktree else refs["main"]
+                return subprocess.CompletedProcess(command, 0, f"{head}\n", "")
+            if command[1] == "merge":
+                refs["main"] = "commit-c"
+        return result
+
+    monkeypatch.setattr(andy_run.subprocess, "run", run)
+    assert execute() == 3
+    saved = report()
+    assert saved["outcome"] == "stopped-for-dawn"
+    assert saved["main_after"] == "commit-c"
+    assert saved["post_merge_check"]["pass"] is True
+    assert any("commit-c" in reason and "commit-d" in reason for reason in saved["reasons"])
+    assert git_calls(calls, "push") == []
 
 
 def test_small_spec_skips_plan_check(harness):
@@ -259,7 +330,7 @@ def test_scope_prompt_and_in_scope_change_passes(harness):
     assert f"Only change files under: {scope}" in builder
     assert report()["rounds"][0]["scope_violations"] == []
     assert report()["rounds"][0]["pass"] is True
-    assert git_calls(calls, "diff")[-1][0] == ["git", "diff", "--name-only", "main...run/fix-greeting-20261005"]
+    assert git_calls(calls, "diff")[-1][0] == ["git", "diff", "--name-only", "main...abc123"]
     assert git_calls(calls, "diff")[-1][1]["cwd"] == spec.parent / "wt-fix-greeting-20261005"
 
 

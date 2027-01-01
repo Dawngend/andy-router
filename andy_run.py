@@ -281,8 +281,8 @@ def git(args, cwd, runner, *, required=True):
     return call(["git", *args], cwd, runner, required=required)
 
 
-def scope_violations(scope, branch, worktree, runner):
-    changed = git(["diff", "--name-only", f"main...{branch}"], worktree, runner).stdout.splitlines()
+def scope_violations(scope, commit, worktree, runner):
+    changed = git(["diff", "--name-only", f"main...{commit}"], worktree, runner).stdout.splitlines()
     prefixes = [prefix.strip() for prefix in scope.split(",")]
     return [name for name in changed if not any(name.startswith(prefix) for prefix in prefixes)]
 
@@ -400,8 +400,8 @@ def build_round(number, prompt, text, header, route, worktree, branch, runner, w
         raise RuntimeError("Could not inspect staged changes")
     commit = git(["rev-parse", "HEAD"], worktree, runner).stdout.strip()
     check = check_command(header["check"], worktree, runner)
-    diff = git(["diff", f"main...{branch}"], worktree, runner).stdout
-    scope_result = ({"scope_violations": scope_violations(header["scope"], branch, worktree, runner)}
+    diff = git(["diff", f"main...{commit}"], worktree, runner).stdout
+    scope_result = ({"scope_violations": scope_violations(header["scope"], commit, worktree, runner)}
                     if "scope" in header else {})
     try:
         reviewer, review = run_review(route, worktree, review_prompt(text, diff, check), runner, which,
@@ -496,7 +496,7 @@ def stop_reasons(header, route, text, diff, rounds, *, stuck=False):
     return reasons
 
 
-def merge_result(header, branch, report, runner):
+def merge_result(header, commit, report, runner):
     repo = header["repo"]
     if git(["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"], repo, runner).stdout.strip():
         report["reasons"] = ["Repository has local changes; main was not changed"]
@@ -510,7 +510,7 @@ def merge_result(header, branch, report, runner):
         report["reasons"] = [f"Pull failed before merge: {pulled.stderr or pulled.stdout}"]
         return "stopped-for-dawn"
     report["main_before"] = git(["rev-parse", "HEAD"], repo, runner).stdout.strip()
-    merged = git(["merge", "--no-edit", branch], repo, runner, required=False)
+    merged = git(["merge", "--no-edit", commit], repo, runner, required=False)
     if merged.returncode:
         report["reasons"] = [f"Merge failed or has conflicts: {merged.stderr or merged.stdout}"]
         return "stopped-for-dawn"
@@ -519,7 +519,13 @@ def merge_result(header, branch, report, runner):
     if not report["post_merge_check"]["pass"]:
         report["reasons"] = ["Post-merge check failed; main is committed but was not pushed"]
         return "stopped-for-dawn"
-    git(["push", "origin", "main"], repo, runner)
+    head_after_check = git(["rev-parse", "HEAD"], repo, runner).stdout.strip()
+    if head_after_check != report["main_after"]:
+        report["reasons"] = [
+            f"HEAD changed during post-merge check ({report['main_after']} -> {head_after_check}); main was not pushed"
+        ]
+        return "stopped-for-dawn"
+    git(["push", "origin", f"{report['main_after']}:refs/heads/main"], repo, runner)
     return "merged"
 
 
@@ -670,7 +676,7 @@ def main(argv=None, *, runner=None, which=None, clock=None, runs_dir=None, route
         if report["reasons"]:
             report["outcome"] = "stopped-for-dawn"
         else:
-            report["outcome"] = merge_result(header, branch, report, runner)
+            report["outcome"] = merge_result(header, report["rounds"][-1]["commit"], report, runner)
     except NoReviewer as exc:
         # The build may be fine; only the review could not happen, so Dawn decides.
         print(f"andy run stopped: {exc}")
