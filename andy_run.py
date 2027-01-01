@@ -525,7 +525,10 @@ def merge_result(header, commit, report, runner):
             f"HEAD changed during post-merge check ({report['main_after']} -> {head_after_check}); main was not pushed"
         ]
         return "stopped-for-dawn"
-    git(["push", "origin", f"{report['main_after']}:refs/heads/main"], repo, runner)
+    pushed = git(["push", "origin", f"{report['main_after']}:refs/heads/main"], repo, runner, required=False)
+    if pushed.returncode:
+        report["reasons"] = [f"Push failed; main is merged locally but was not pushed: {pushed.stderr or pushed.stdout}"]
+        return "stopped-for-dawn"
     return "merged"
 
 

@@ -625,12 +625,23 @@ def test_merge_or_post_merge_failure_stops_without_push_or_abort(harness, condit
     assert all("--abort" not in command for command, _ in calls)
 
 
-@pytest.mark.parametrize("failure", ["builder", "commit", "worktree", "push"])
+@pytest.mark.parametrize("failure", ["builder", "commit", "worktree"])
 def test_execution_errors_are_reported(harness, failure):
     state, calls, route, notion, spec, execute, report = harness
     state["fail"] = failure
     assert execute() == 1
     assert report()["outcome"] == "failed"
+
+
+def test_push_failure_after_merge_stops_for_dawn(harness):
+    state, calls, route, notion, spec, execute, report = harness
+    state["fail"] = "push"
+    state["rev_parse"] = ["build111", "main000", "merged222", "merged222"]
+    assert execute() == 3
+    assert report()["outcome"] == "stopped-for-dawn"
+    assert report()["reasons"][0].startswith("Push failed; main is merged locally but was not pushed")
+    assert report()["main_before"] == "main000"
+    assert report()["main_after"] == "merged222"
 
 
 def test_existing_branch_gets_the_next_free_suffix(harness):
