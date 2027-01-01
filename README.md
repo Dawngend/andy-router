@@ -49,7 +49,7 @@ Optional header fields are `tool` (codex, claude, agy, opencode), `tier` (low, m
 
 ## Run It
 
-Needs Python 3.10 or newer, git, and at least the `codex` CLI. `claude` and `agy` are used as builders or reviewers when installed.
+Needs Python 3.10 or newer, git, the `codex` CLI, and at least one of `claude` or `agy` to review builds.
 
 ```
 python andy_run.py examples/example_spec.md --dry-run   # shows the route and the commands, changes nothing

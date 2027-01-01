@@ -383,6 +383,24 @@ def test_dry_run_prints_scope_when_set(harness, capsys):
     assert calls == []
 
 
+def test_dry_run_skips_missing_reviewer_cli(harness, capsys):
+    state, calls, route, notion, spec, execute, report = harness
+    state["missing_tools"] = {"claude"}
+    assert execute("--dry-run") == 0
+    out = capsys.readouterr().out
+    assert any(line.startswith("Reviewer: ") and "gemini-4-hydrogen-high" in line
+               for line in out.splitlines())
+    assert "Fallback reviewer: " in out.splitlines()
+    assert calls == []
+
+    state["missing_tools"] = {"claude", "agy"}
+    assert execute("--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "Reviewer: none installed; a real run would stop for a human" in out
+    assert "Fallback reviewer: " in out.splitlines()
+    assert calls == []
+
+
 @pytest.mark.parametrize("tool,tier,reviewer,model", [
     (Tool.CODEX, Tier.MID, "claude", "sonnet"),
     (Tool.CODEX, Tier.HIGH, "claude", "opus"),

@@ -600,19 +600,24 @@ def main(argv=None, *, runner=None, which=None, clock=None, runs_dir=None, route
         if "scope" in header and args.dry_run:
             print(f"Scope: {header['scope']}")
         if args.dry_run:
-            tool, model = reviewer_for(route)
+            reviewers = reviewers_for(route)
+            chosen = next(((i, tool, model) for i, (tool, model) in enumerate(reviewers)
+                           if which(tool.value)), None)
             builder_command = agent_command(route.tool, route.model, worktree, which=which,
                                             effort=requested_effort)
-            review_command = agent_command(tool, model, worktree, review=True, which=which,
-                                           prompt="<review prompt>", effort=requested_effort)
+            review_command = (agent_command(chosen[1], chosen[2], worktree, review=True, which=which,
+                                            prompt="<review prompt>", effort=requested_effort)
+                              if chosen is not None else None)
+            fallback = reviewers[chosen[0] + 1:] if chosen is not None else []
             print(f"Plan check: {'yes' if header['size'] == 'big' else 'no'}")
             print(f"Worktree: {worktree}")
             print("Builder: " + subprocess.list2cmdline(builder_command))
-            print("Reviewer: " + subprocess.list2cmdline(review_command))
+            print("Reviewer: " + (subprocess.list2cmdline(review_command) if review_command
+                                  else "none installed; a real run would stop for a human"))
             for command in (builder_command, review_command):
-                if "-f" in command:
+                if command and "-f" in command:
                     Path(command[command.index("-f") + 1]).unlink(missing_ok=True)
-            print("Fallback reviewer: " + " ".join(f"{t.value}/{m}" for t, m in reviewers_for(route)[1:]))
+            print("Fallback reviewer: " + " ".join(f"{t.value}/{m}" for t, m in fallback))
             print("Dry run: rules-only route; nothing changed.")
             return 0
         report = {"slug": slug, "title": header["title"], "repo": str(repo), "branch": branch,
